@@ -107,7 +107,7 @@ export class Detector {
       this.floor = Math.max(0.00015, this.floor * 0.9 + level * 0.1)
     } else if (level < this.floor * 1.5)
       this.floor = Math.max(0.00015, this.floor * 0.997 + level * 0.003)
-    const loud = level > Math.max(0.00065, this.floor * (this.active ? 1.8 : 2.9))
+    const loud = level > Math.max(0.00065, this.floor * (this.active ? 1.65 : 2.15))
     const bleed = guard && loud && this.leakage(delay)
     const gated = loud && !bleed && !learn
     if (

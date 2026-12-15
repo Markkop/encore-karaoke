@@ -99,3 +99,40 @@ it('keeps stationary noise out of scores after calibration', () => {
   }
   expect(hits).toBe(0)
 })
+it('finds quiet entrances and vibrato across 60 phrases at 10 dB signal-to-noise', () => {
+  const detector = new Detector(12000),
+    empty = new Float32Array(120)
+  let phase = 0,
+    seed = 3,
+    hits = 0,
+    voiced = 0,
+    spurious = 0
+  const onsets: number[] = []
+  function noise() {
+    seed = (seed * 16807) % 2147483647
+    return (seed / 2147483647 - 0.5) * Math.sqrt(12) * 0.03 * 10 ** -0.5
+  }
+  for (let i = -120; i < 6000; i++) {
+    const pos = (i + 200) % 100
+    const pitch = 38 + (Math.floor(i / 100) % 36)
+    const hz = 440 * 2 ** ((pitch - 69 + 0.26 * Math.sin((2 * Math.PI * 5 * i) / 100)) / 12)
+    const active = i >= 0 && pos >= 10 && pos < 86
+    const signal = Float32Array.from(empty, () => {
+      phase += (2 * Math.PI * hz) / 12000
+      const tone = 0.035 * (Math.sin(phase) + 0.57 * Math.sin(2 * phase) + 0.33 * Math.sin(3 * phase))
+      return noise() + (active ? tone : 0)
+    })
+    const f = detector.feed(signal, empty, (i + 1) / 100, 0, i < 0)
+    if (i < 0) continue
+    if (pos >= 16 && pos < 86) {
+      voiced++
+      if (Math.abs(1200 * Math.log2(f.hz / hz)) < 50) hits++
+    }
+    if (!active && pos > 88 && f.hz) spurious++
+    if (f.attack) onsets.push(f.attackTime!)
+  }
+  expect(hits / voiced).toBeGreaterThan(0.95)
+  expect(spurious).toBe(0)
+  expect(onsets).toHaveLength(60)
+  onsets.forEach((time, i) => expect(Math.abs(time - i - 0.1)).toBeLessThan(0.08))
+}, 20000)
