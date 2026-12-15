@@ -1,0 +1,137 @@
+.player {
+  background: radial-gradient(ellipse at 50% 0, #302644, transparent 67%), #141417;
+  min-height: 100dvh;
+  padding: 20px 5%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.player:fullscreen {
+  overflow: auto;
+}
+.title {
+  text-align: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.performance {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 14px;
+}
+.performance canvas {
+  width: 100%;
+  height: clamp(120px, 32vh, 360px);
+  background: #100e1666;
+  border: 1px solid #ffffff16;
+  border-radius: 16px;
+}
+.status {
+  color: #c6b7dc;
+  flex-wrap: wrap;
+}
+.status b {
+  color: #ffdc77;
+}
+.lyrics {
+  text-align: center;
+  padding: 2vh 0;
+  overflow-wrap: anywhere;
+}
+.lyrics h1 {
+  font-size: clamp(32px, 4.7vw, 76px);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+.lyrics h1 span {
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+.lyrics h3 {
+  color: #a9a2bb;
+  font-size: clamp(22px, 2.8vw, 45px);
+  margin-top: 20px;
+  min-height: 1.2em;
+}
+.transport {
+  display: grid;
+  gap: 12px;
+}
+.transport > div:first-child {
+  font-size: 14px;
+  color: var(--muted);
+}
+.controls {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.controls select {
+  max-width: min(300px, 40vw);
+  text-overflow: ellipsis;
+}
+.controls button {
+  padding: 0 14px;
+}
+.transport small {
+  text-align: center;
+}
+input[type='range'] {
+  min-width: 0;
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+meter {
+  width: 90px;
+}
+@media (max-width: 700px) {
+  .controls button {
+    padding: 0 12px;
+  }
+  .controls span {
+    display: none;
+  }
+  .controls select {
+    order: 2;
+    max-width: 100%;
+    width: 100%;
+  }
+  .player {
+    padding: 14px 4%;
+    gap: 8px;
+  }
+  .player > .row {
+    gap: 0;
+  }
+  .status {
+    font-size: 13px;
+  }
+  .performance canvas {
+    height: 24vh;
+  }
+  .player .title {
+    max-width: 54%;
+  }
+  .player .row {
+    gap: 6px;
+  }
+}
+.countin {
+  position: fixed;
+  left: 50%;
+  top: 20%;
+  transform: translate(-50%, -50%);
+  background: #17151bf2;
+  color: #ffda72;
+  font: 800 56px var(--heading);
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  pointer-events: none;
+}

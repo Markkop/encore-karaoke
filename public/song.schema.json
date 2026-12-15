@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Encore karaoke-song v1",
+  "description": "All times are seconds from the beginning of the backing. Keep three decimal places.",
+  "type": "object",
+  "required": ["format", "version", "title", "artist", "duration", "audio", "lyrics"],
+  "properties": {
+    "format": { "const": "karaoke-song" },
+    "version": { "const": 1 },
+    "title": { "$ref": "#/$defs/label" },
+    "artist": { "type": "string", "maxLength": 150 },
+    "duration": { "type": "number", "minimum": 0.1, "maximum": 720 },
+    "audio": {
+      "type": "object",
+      "required": ["backing"],
+      "properties": {
+        "backing": {
+          "type": "string",
+          "maxLength": 150,
+          "pattern": "^[^/\\\\:]+\\.(mp3|wav|flac|m4a|ogg|opus|aac)$"
+        },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "tempo": {
+      "type": "object",
+      "required": ["bpm", "firstBeat"],
+      "properties": {
+        "bpm": { "type": "number", "minimum": 20, "maximum": 400 },
+        "firstBeat": { "type": "number", "minimum": -10 }
+      }
+    },
+    "beats": { "type": "array", "items": { "$ref": "#/$defs/time" } },
+    "lyrics": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "lines"],
+        "properties": {
+          "id": { "$ref": "#/$defs/label" },
+          "label": { "$ref": "#/$defs/label" },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5000,
+            "items": { "$ref": "#/$defs/line" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "label": { "type": "string", "minLength": 1, "maxLength": 150 },
+    "time": { "type": "number", "minimum": 0 },
+    "line": {
+      "type": "object",
+      "required": ["words", "end"],
+      "properties": {
+        "section": { "type": "string" },
+        "end": { "$ref": "#/$defs/time" },
+        "aside": { "type": "string" },
+        "rhythm": { "type": "boolean" },
+        "words": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 150,
+          "items": {
+            "type": "object",
+            "required": ["text", "start"],
+            "properties": {
+              "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "start": { "$ref": "#/$defs/time" },
+              "end": { "$ref": "#/$defs/time" }
+            }
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pitch", "word", "start", "end"],
+            "properties": {
+              "pitch": { "type": "number", "minimum": 24, "maximum": 96 },
+              "word": { "type": "integer", "minimum": 0 },
+              "start": { "$ref": "#/$defs/time" },
+              "end": { "$ref": "#/$defs/time" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

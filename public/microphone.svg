@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 610 320" fill="#19171c">
+<defs>
+ <pattern id="mesh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+ <rect width="7" height="7" fill="#19171c"/><path d="M0 0V7M0 0H7" stroke="#f7eeda" stroke-width="2.7"/>
+ </pattern>
+ <pattern id="dot" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1"/></pattern>
+ <path id="stripe" d="M131 372C188 72 414 355 500 173S608 -12 694 -55"/>
+ <path id="star" d="M0-28Q3-3 21 0Q3 3 0 28Q-3 3-21 0Q-3-3 0-28"/>
+ <path id="note" d="M0 0V-36L28-46V-9C28-1 12 3 12-5Q12-13 24-14V-34L4-27V-2C4 8-13 10-13 3Q-13-4 0-5Z"/>
+</defs>
+<g fill="none" stroke-width="21">
+<use href="#stripe" stroke="#19171c" transform="translate(-32 -64)"/>
+<use href="#stripe" stroke="#ff6758" transform="translate(-22 -46)"/>
+<use href="#stripe" stroke="#ff9348" transform="translate(-12 -28)"/>
+<use href="#stripe" stroke="#ffda55" transform="translate(-2 -10)"/>
+<use href="#stripe" stroke="#fff2d8" transform="translate(8 8)"/>
+<use href="#stripe" stroke="#19171c" transform="translate(18 26)"/>
+<path d="M189 258C122 335 2 259 67 229C124 202 135 354-3 343" stroke="#19171c" stroke-width="10"/>
+</g>
+<use href="#star" x="260" y="58"/><use href="#star" x="229" y="83" transform="translate(94 31) scale(.5)" fill="#fff5dd"/>
+<use href="#star" transform="translate(520 266) scale(1.23)" fill="#fff6de"/>
+<use href="#star" transform="translate(554 235) scale(.49)"/>
+<use href="#star" transform="translate(105 128) scale(.7)" fill="#fff6de"/>
+<use href="#note" transform="translate(159 110) rotate(-15) scale(1.15)"/>
+<use href="#note" transform="translate(404 305) rotate(18) scale(.48)"/>
+<path d="M453 82l24-18M446 64l25-33M431 51l9-26" stroke="#19171c" stroke-width="5" stroke-linecap="round"/>
+<g transform="translate(369 109) rotate(49)" stroke="#19171c" stroke-linejoin="round" stroke-width="5">
+<path d="M-15 194H15L11 242L7 251H-7L-11 242Z"/>
+<path d="M-9 228H9M-10 234H10M-8 240H8" stroke="#fff2db" stroke-width="2"/>
+<path d="M-39 46H39L17 212Q0 220-17 212Z" fill="#fff2d8"/>
+<path d="M-21 56L-7 211H14L34 54Z" stroke="none"/>
+<path d="M-13 75L-2 202L3 202L-3 75Z" stroke="none" fill="#fff2d8"/>
+<path d="M22 76L11 203L30 76Z" fill="url(#dot)" stroke="none"/>
+<path d="M-33 69Q0 89 33 69M-19 199Q0 207 18 199M-37 58Q0 80 37 58"/>
+<rect x="4" y="84" width="13" height="32" rx="6" fill="#19171c" stroke="#fff2d8" stroke-width="2" transform="rotate(5 10 100)"/>
+<rect x="7" y="87" width="7" height="13" rx="3" fill="#ffda55" stroke="none"/>
+<circle r="67" fill="#fff2d8"/>
+<circle r="62" fill="url(#mesh)" stroke-width="2"/>
+<path d="M-33-52C-6-66 28-63 49-35C74-1 57 48 17 58C47 23 41-28-33-52" stroke="none" opacity=".68"/>
+<path d="M-57-18Q-42-53-6-56M-57-9l-1 5" fill="none" stroke="#fff2d8" stroke-width="4" stroke-linecap="round"/>
+<path d="M-68-10Q0 2 68-10V3Q0 18-68 3Z" fill="#fff2d8" stroke-width="4"/>
+<path d="M-65 1Q0 14 65 1" stroke-width="2.5" fill="none"/>
+</g>
+<use href="#star" transform="translate(420 136) scale(.9)" fill="#fff8e8"/>
+<use href="#star" transform="translate(268 273) scale(.6)"/>
+</svg>

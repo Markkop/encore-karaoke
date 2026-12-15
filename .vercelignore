@@ -1,0 +1,17 @@
+tests/
+tools/
+.github/
+*.zip
+*.karaoke
+*.mp3
+*.mp4
+*.wav
+*.flac
+*.m4a
+*.lrc
+*.mid
+*.onnx
+*.pt
+song.json
+.env*
+.venv/
