@@ -1,6 +1,6 @@
 # Encore
 
-[Open Encore](https://encore-karaoke.vercel.app) · [Song preparation](tools/README.md) · [Agent prompts](prompts/) · [Format](public/song.schema.json)
+[Open Encore](https://encore-karaoke-ten.vercel.app) · [Song preparation](tools/README.md) · [Agent prompts](prompts/) · [Format](public/song.schema.json)
 
 Karaoke for your own music. Encore is a static website with a local song library, word highlighting, a scrolling pitch lane and single-player scoring. No registration, media uploads, API keys or analytics. This repository contains no recordings or commercial song charts.
 
