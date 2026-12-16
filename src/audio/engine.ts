@@ -1,10 +1,14 @@
 import type { Item, Part } from '../song'
 import { targets } from '../song'
 import { Score, type Difficulty, type Result } from './score'
-import type { Frame } from './analysis'
+import type { Frame, Sensitivity } from './analysis'
+import { type Check, duration, ping, quietTime, pulseCount, pulseLength, interval } from './sync'
 export type Mode = 'Sing' | 'Practice' | 'Game'
 export type Settings = {
   delay: number
+  echoDelay?: number
+  synced?: 'speakers' | 'headphones' | 'manual'
+  sensitivity: Sensitivity
   display: number
   exact: boolean
   guard: boolean
@@ -12,6 +16,7 @@ export type Settings = {
 }
 export const defaults: Settings = {
   delay: 80,
+  sensitivity: 'Auto',
   display: 0,
   exact: false,
   guard: true,
@@ -46,10 +51,17 @@ export class Engine {
   private ended = false
   private pending?: Promise<void>
   private disposed = false
-  private calibrating = false
-  private clicks: number[] = []
-  private detected: number[] = []
-  private ambient = 0
+  private testSources: AudioBufferSourceNode[] = []
+  private measuring?: {
+    start: number
+    complete: (m: { delay?: number; floor?: number; error?: string }) => void
+  }
+  check?: { kind: Check; start: number }
+  input?: Frame
+  private clipUntil = 0
+  get clipping() {
+    return this.context.currentTime < this.clipUntil
+  }
   cues: ReturnType<typeof targets>
   duration: number
   playing = false
@@ -238,7 +250,11 @@ export class Engine {
   }
   update(config: Settings) {
     this.config = config
-    this.worker?.postMessage({ delay: config.delay, guard: config.guard })
+    this.worker?.postMessage({
+      delay: config.echoDelay ?? config.delay,
+      guard: config.guard,
+      sensitivity: config.sensitivity,
+    })
   }
   async enable() {
     await this.unlock()
@@ -279,7 +295,8 @@ export class Engine {
         {
           port: port1,
           rate: rate / Math.max(1, Math.round(rate / 12000)),
-          delay: this.config.delay,
+          delay: this.config.echoDelay ?? this.config.delay,
+          sensitivity: this.config.sensitivity,
           guard: this.config.guard,
         },
         [port1],
@@ -296,7 +313,11 @@ export class Engine {
             this.interrupt('Microphone disconnected. Check the input and reconnect.')
             this.disable()
           }
-      worker.onmessage = ({ data }) => this.frame(data)
+      worker.onmessage = ({ data }) => {
+        if (data.measurement) {
+          if (this.measuring?.start === data.start) this.measuring?.complete(data.measurement)
+        } else this.frame(data)
+      }
       this.listening = true
       this.onChange()
     } catch (e) {
@@ -305,19 +326,9 @@ export class Engine {
     }
   }
   private frame(f: Frame & { peakTime: number }) {
-    this.level = f.level
-    if (this.calibrating) {
-      const click = this.clicks[this.detected.length]
-      if (!this.clicks.length) this.ambient = Math.max(this.ambient, f.level)
-      else if (
-        click &&
-        f.peakTime > click &&
-        f.peakTime - click < 0.56 &&
-        f.level > Math.max(0.003, this.ambient * 3)
-      )
-        this.detected.push(f.peakTime - click - 0.005)
-      return
-    }
+    this.input = f
+    if (f.clipping) this.clipUntil = f.peakTime + 0.5
+    this.level = Math.max(f.rawLevel ?? f.level, this.level * 0.87)
     if (!this.playing || f.peakTime < this.acceptFrom) return
     if (this.score && f.peakTime - this.lastFrame > 0.1) {
       this.interrupt('Microphone signal dropped out. Switched to Practice.')
@@ -332,35 +343,72 @@ export class Engine {
     this.latest = f
     this.score?.feed(f)
   }
-  async calibrate(clicks: boolean) {
+  async calibrate(kind: Check) {
     this.pause()
     await this.enable()
-    this.calibrating = true
-    this.ambient = 0
-    this.clicks = []
-    this.detected = []
-    this.worker?.postMessage({ learn: true })
-    await new Promise((resolve) => setTimeout(resolve, 1200))
-    this.worker?.postMessage({ learn: false })
-    if (clicks && !this.disposed) {
-      for (let i = 0; i < 4; i++) {
-        const time = this.context.currentTime + 0.15 + i * 0.7
-        this.clicks.push(time)
-        this.tone(time, time + 0.05, 1320, 0.55, this.master)
-      }
-      await new Promise((resolve) => setTimeout(resolve, 2920))
+    if (!this.worker || this.disposed || this.measuring) throw Error('Microphone unavailable.')
+    const start = this.context.currentTime + 0.25
+    this.check = { kind, start }
+    this.onChange()
+    const rate = this.context.sampleRate
+    const buffer = this.context.createBuffer(1, Math.ceil(rate * pulseLength), rate)
+    const samples = buffer.getChannelData(0)
+    for (let i = 0; i < samples.length; i++) samples[i] = ping(i / rate)
+    for (let i = 0; i < pulseCount(kind); i++) {
+      const source = this.context.createBufferSource()
+      source.buffer = buffer
+      source.connect(this.master)
+      this.testSources.push(source)
+      source.start(start + quietTime + interval * i)
     }
-    this.calibrating = false
-    if (!this.listening) throw Error('Input unavailable. Reconnect your microphone.')
-    if (!clicks && this.ambient > 0.07)
-      throw Error('Loud room detected. Turn down the input or move closer to the mic, then check again.')
-    if (!clicks) return
-    const values = this.detected.sort((a, b) => a - b)
-    if (values.length !== 4 || values[3] - values[0] > 0.035)
-      throw Error('Clicks were unclear. Try speakers in a quiet room or adjust the delay manually.')
-    return Math.round(Math.max(0, (values[1] + values[2]) * 500))
+    const measurement = await new Promise<{ delay?: number; floor?: number; error?: string }>(
+      (resolve) => {
+        const timeout = window.setTimeout(
+          () => this.cancelCheck('No input received. Check your microphone and retry.'),
+          (duration(kind) + 2) * 1000,
+        )
+        this.measuring = {
+          start,
+          complete: (m) => {
+            clearTimeout(timeout)
+            resolve(m)
+          },
+        }
+        this.worker!.postMessage({ check: kind, start })
+      },
+    )
+    this.measuring = undefined
+    this.check = undefined
+    this.stopTestSounds()
+    this.onChange()
+    if (measurement.error) throw Error(measurement.error)
+    if (measurement.floor !== undefined && measurement.floor > 0.07)
+      throw Error('Loud room detected. Reduce background noise and retry.')
+    if (kind !== 'room' && measurement.delay === undefined)
+      throw Error(
+        kind === 'speakers'
+          ? 'Could not hear consistent tones. Raise the speaker volume slightly or try Headphones. Your timing is unchanged.'
+          : 'Keep the first two beats quiet, then say “ta” on six beats. Try again at a steady pace. Your timing is unchanged.',
+      )
+    return measurement.delay
+  }
+  private stopTestSounds() {
+    for (const source of this.testSources) {
+      source.stop()
+      source.disconnect()
+    }
+    this.testSources = []
+  }
+  cancelCheck(message = 'Sound check cancelled.') {
+    if (!this.measuring) return
+    this.worker?.postMessage({ cancel: true })
+    this.stopTestSounds()
+    this.measuring.complete({ error: message })
   }
   disable() {
+    this.cancelCheck()
+    this.input = undefined
+    this.clipUntil = 0
     this.mic?.getTracks().forEach((t) => t.stop())
     this.mic = undefined
     if (this.worklet) {

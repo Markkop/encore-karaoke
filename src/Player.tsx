@@ -10,7 +10,6 @@ import {
   RotateCcw,
   Music2,
   Maximize,
-  Volume2,
   ChevronRight,
 } from 'lucide-react'
 import { type Item, first, phrase, clock } from './song'
@@ -19,6 +18,7 @@ import { levels, type Result } from './audio/score'
 import { saveRun } from './library'
 import { stage } from './stage'
 import { Modal, message } from './ui'
+import { SoundCheck, meterValue } from './SoundCheck'
 import './player.css'
 type Props = { item: Item; part: number; mode: Mode; temporary: boolean; exit: () => void }
 export function Player({ item, part, mode, temporary, exit }: Props) {
@@ -104,7 +104,7 @@ export function Player({ item, part, mode, temporary, exit }: Props) {
     }
     function changed() {
       if (audio.listening) {
-        audio.interrupt('Audio devices changed. Recheck microphone delay.')
+        audio.interrupt('Audio devices changed. Select Sync voice to check the new setup.')
         audio.disable()
       }
     }
@@ -195,7 +195,7 @@ export function Player({ item, part, mode, temporary, exit }: Props) {
     show(true)
   }
   const heading = (
-    <div className="row spread">
+    <div className="row spread player-heading">
       <button className="icon" aria-label="Exit player" onClick={exit}>
         <ArrowLeft />
       </button>
@@ -208,15 +208,17 @@ export function Player({ item, part, mode, temporary, exit }: Props) {
       <div className="row">
         {e.mode !== 'Sing' && (
           <button
-            className="icon"
-            aria-label="Audio settings"
+            className="sync-button"
+            title="Sound check and audio settings"
+            disabled={busy}
             onClick={() => {
               e.pause()
               say('')
+              warn('')
               show(true)
             }}
           >
-            <Settings2 />
+            <Settings2 /> Sync voice
           </button>
         )}
         <button
@@ -249,11 +251,11 @@ export function Player({ item, part, mode, temporary, exit }: Props) {
           </span>
           {e.listening && (
             <span className="row">
-              <Mic /> <meter min={0} max={1} value={Math.min(1, level * 6)} />{' '}
-              {level > 0.85
+              <Mic /> <meter min={0} max={1} value={meterValue(level)} />{' '}
+              {e.clipping
                 ? 'Clipping'
                 : e.latest?.bleed
-                  ? 'Backing detected'
+                  ? 'Music filtered'
                   : e.latest?.hz
                     ? Math.round(e.latest.hz) + ' Hz'
                     : ''}
@@ -389,106 +391,68 @@ export function Player({ item, part, mode, temporary, exit }: Props) {
         <Modal
           title="Sound check"
           close={() => {
-            if (!busy) show(false)
+            if (e.check) e.cancelCheck()
+            else if (!busy) {
+              show(false)
+              say('')
+              warn('')
+            }
           }}
         >
-          <p>
-            Wear headphones for the cleanest score. Stay quiet during the room check. Your mic stays on
-            this device.
-          </p>
-          <div className="row">
-            <meter min={0} max={1} value={Math.min(1, level * 6)} />
-            {!e.listening
-              ? 'Mic off'
-              : level > 0.85
-                ? 'Clipping'
-                : level < 0.001
-                  ? 'Quiet'
-                  : 'Input detected'}
-          </div>
-          <div className="row">
-            <button
-              disabled={busy || !!e.score}
-              onClick={() =>
-                run(async () => {
-                  await e.calibrate(false)
-                  say('Room noise measured. Ready to sing.')
+          <SoundCheck
+            engine={e}
+            busy={busy}
+            level={level}
+            configure={configure}
+            alerts={alerts}
+            clear={() => {
+              say('')
+              warn('')
+            }}
+            check={(kind) =>
+              run(async () => {
+                const delay = await e.calibrate(kind)
+                if (delay === undefined) {
+                  say('Room noise measured. Sing a note to check your level.')
+                  return
+                }
+                configure({
+                  delay,
+                  synced: kind === 'speakers' ? 'speakers' : 'headphones',
+                  echoDelay: kind === 'speakers' ? delay : undefined,
                 })
-              }
-            >
-              <Mic />
-              Room check
-            </button>
-            <button
-              disabled={busy || !!e.score}
-              onClick={() =>
-                run(async () => {
-                  const delay = await e.calibrate(true)
-                  if (delay !== undefined) {
-                    configure({ delay })
-                    say('Speaker delay measured. Recheck after changing devices.')
-                  }
-                })
-              }
-            >
-              <Volume2 />
-              Test speakers
-            </button>
-          </div>
-          <small>
-            Speaker test plays four clicks. With headphones, adjust delay manually. Bluetooth timing may
-            vary.
-          </small>
-          {(['delay', 'display'] as const).map((k) => (
-            <label key={k}>
-              {k === 'delay' ? 'Mic delay' : 'Lyrics advance'} · {cfg[k]} ms
-              <input
-                type="range"
-                min={k === 'delay' ? 0 : -500}
-                max={k === 'delay' ? 600 : 500}
-                step={5}
-                value={cfg[k]}
-                disabled={busy || !!e.score}
-                onChange={(ev) => configure({ [k]: +ev.target.value })}
-              />
-            </label>
-          ))}
-          <label>
-            Difficulty
-            <select
-              disabled={!!e.score}
-              value={cfg.difficulty}
-              onChange={(ev) => configure({ difficulty: ev.target.value as Settings['difficulty'] })}
-            >
-              {Object.keys(levels).map((l) => (
-                <option key={l}>{l}</option>
-              ))}
-            </select>
-          </label>
-          <div>
-            <input
-              id="octave"
-              type="checkbox"
-              checked={cfg.exact}
-              disabled={!!e.score}
-              onChange={(ev) => configure({ exact: ev.target.checked })}
-            />{' '}
-            <label style={{ display: 'inline' }} htmlFor="octave">
-              Require the written octave
-            </label>
-          </div>
-          <div>
-            <input
-              id="guard"
-              type="checkbox"
-              checked={cfg.guard}
-              onChange={(ev) => configure({ guard: ev.target.checked })}
-            />{' '}
-            <label style={{ display: 'inline' }} htmlFor="guard">
-              Filter backing leakage
-            </label>
-          </div>
-          {alerts}
+                say('Timing saved. Recheck if you switch audio devices.')
+              })
+            }
+          />
+          {e.mode === 'Game' && (
+            <>
+              <label>
+                Difficulty
+                <select
+                  disabled={!!e.score}
+                  value={cfg.difficulty}
+                  onChange={(ev) => configure({ difficulty: ev.target.value as Settings['difficulty'] })}
+                >
+                  {Object.keys(levels).map((l) => (
+                    <option key={l}>{l}</option>
+                  ))}
+                </select>
+              </label>
+              <div>
+                <input
+                  id="octave"
+                  type="checkbox"
+                  checked={cfg.exact}
+                  disabled={!!e.score}
+                  onChange={(ev) => configure({ exact: ev.target.checked })}
+                />{' '}
+                <label style={{ display: 'inline' }} htmlFor="octave">
+                  Require the written octave
+                </label>
+              </div>
+            </>
+          )}
           <button
             disabled={busy}
             className="primary"
@@ -500,7 +464,13 @@ export function Player({ item, part, mode, temporary, exit }: Props) {
               })
             }
           >
-            {busy ? 'Checking audio…' : e.mode === 'Game' ? 'Start game' : 'Start practice'}
+            {busy
+              ? 'Checking audio…'
+              : e.time() > 0 && e.time() < e.duration
+                ? 'Resume'
+                : e.mode === 'Game'
+                  ? 'Start game'
+                  : 'Start practice'}
             <ChevronRight />
           </button>
         </Modal>

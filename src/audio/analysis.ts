@@ -1,8 +1,13 @@
+import { EchoFilter } from './echo'
+
+export type Sensitivity = 'Auto' | 'Soft voice' | 'Loud room'
 // All analysis runs in a worker. Signals are downsampled to approximately 12 kHz.
 export type Frame = {
   time: number
   hz: number
   level: number
+  rawLevel?: number
+  clipping?: boolean
   attack: boolean
   attackTime?: number
   bleed: boolean
@@ -10,7 +15,8 @@ export type Frame = {
 }
 export class Detector {
   private input = new Float32Array(768)
-  private reference = new Float32Array(12000)
+  private echo: EchoFilter
+  private clean = new Float32Array(256)
   private curve = new Float32Array(400)
   private high = 0
   private last = 0
@@ -25,7 +31,9 @@ export class Detector {
   constructor(
     public rate: number,
     private algorithm: 'nsdf' | 'yin' = 'nsdf',
-  ) {}
+  ) {
+    this.echo = new EchoFilter(rate)
+  }
   // McLeod normalized square difference, or cumulative normalized difference for YIN.
   pitch(samples: Float32Array) {
     const n = samples.length,
@@ -58,29 +66,6 @@ export class Detector {
     }
     return { hz: 0, confidence: 0 }
   }
-  private leakage(delay: number) {
-    const x = this.input,
-      r = this.reference
-    // Check nearby lags, including the guide tone, against what the app actually played.
-    const end = r.length - Math.round((delay * this.rate) / 1000)
-    let best = 0
-    for (let lag = -Math.round(this.rate * 0.008); lag <= this.rate * 0.008; lag += 2) {
-      const start = end - 384 - lag
-      if (start < 0 || start + 384 > r.length) continue
-      let ab = 0,
-        aa = 0,
-        bb = 0
-      for (let i = 0; i < 384; i += 3) {
-        const a = x[x.length - 384 + i],
-          b = r[start + i]
-        ab += a * b
-        aa += a * a
-        bb += b * b
-      }
-      if (bb > 1e-6) best = Math.max(best, Math.abs(ab) / Math.sqrt(aa * bb + 1e-12))
-    }
-    return best > 0.62
-  }
   feed(
     mic: Float32Array,
     ref: Float32Array,
@@ -88,27 +73,32 @@ export class Detector {
     delay: number,
     learn = false,
     guard = true,
+    sensitivity: Sensitivity = 'Auto',
   ): Frame {
-    const x = this.input,
-      r = this.reference
-    x.copyWithin(0, mic.length)
-    r.copyWithin(0, ref.length)
-    r.set(ref, r.length - ref.length)
-    let energy = 0
+    const x = this.input
+    const clean = this.clean.subarray(0, mic.length)
+    let raw = 0,
+      peak = 0
     for (let i = 0; i < mic.length; i++) {
       const v = mic[i]
+      peak = Math.max(peak, Math.abs(v))
       this.high = 0.969 * (this.high + v - this.last)
       this.last = v
-      energy += this.high ** 2
-      x[x.length - mic.length + i] = this.high
+      clean[i] = this.high
+      raw += this.high ** 2
     }
+    const bleed = guard && !learn && this.echo.process(clean, ref, delay, this.floor)
+    let energy = 0
+    for (const sample of clean) energy += sample * sample
     const level = Math.sqrt(energy / mic.length)
-    if (learn) {
-      this.floor = Math.max(0.00015, this.floor * 0.9 + level * 0.1)
-    } else if (level < this.floor * 1.5)
-      this.floor = Math.max(0.00015, this.floor * 0.997 + level * 0.003)
-    const loud = level > Math.max(0.00065, this.floor * (this.active ? 1.65 : 2.15))
-    const bleed = guard && loud && this.leakage(delay)
+    x.copyWithin(0, mic.length)
+    if (bleed || learn) x.fill(0, x.length - mic.length)
+    else x.set(clean, x.length - mic.length)
+    if (learn) this.floor = Math.max(0.00005, this.floor * 0.9 + level * 0.1)
+    else if (!bleed && level < this.floor * 1.5)
+      this.floor = Math.max(0.00005, this.floor * 0.993 + level * 0.007)
+    const factor = sensitivity === 'Soft voice' ? 0.78 : sensitivity === 'Loud room' ? 1.65 : 1
+    const loud = level > factor * Math.max(0.00028, this.floor * (this.active ? 1.65 : 2.15))
     const gated = loud && !bleed && !learn
     if (
       gated &&
@@ -136,6 +126,8 @@ export class Detector {
       time: end - n / this.rate / 2,
       hz: voice ? hz : 0,
       level,
+      rawLevel: Math.sqrt(raw / mic.length),
+      clipping: peak >= 0.99,
       attack,
       voice,
       bleed,

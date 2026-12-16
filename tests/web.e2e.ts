@@ -162,3 +162,99 @@ test('backup contains playable packages and batch restore skips duplicates', asy
   expect(Object.keys(entries)).toHaveLength(1)
   expect(unzipSync(Object.values(entries)[0])['a.wav'].length).toBe(wave().length)
 })
+test('guided sync measures an echo, saves sensitivity, and keeps the last good timing on failure', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  // Simulate a physical loopback through a delay node. Exercise the same worklet,
+  // browser media stream, clock and detector used by the actual player.
+  await page.evaluate(() => {
+    const connect = AudioNode.prototype.connect
+    let output: MediaStreamAudioDestinationNode
+    AudioNode.prototype.connect = function (this: AudioNode, dest: AudioNode, ...args: number[]) {
+      if (dest instanceof AudioDestinationNode && this instanceof GainNode) {
+        const ac = this.context as AudioContext
+        output = ac.createMediaStreamDestination()
+        const delay = ac.createDelay(1)
+        delay.delayTime.value = 0.18
+        const level = ac.createGain()
+        level.gain.value = 0.2
+        connect.call(this, delay as never)
+        delay.connect(level)
+        level.connect(output)
+        Object.assign(window, {
+          mute: () => {
+            level.gain.value = 0
+          },
+        })
+      }
+      return Reflect.apply(connect, this, [dest, ...args])
+    } as typeof connect
+    navigator.mediaDevices.getUserMedia = async () => output.stream
+  })
+  await page.locator('input[type=file]').setInputFiles(sample())
+  await button(page, 'Save song').click()
+  await page.getByRole('button', { name: /^Practice/ }).click()
+  await button(page, 'Sync voice').click()
+  await page.getByLabel('Mic sensitivity').selectOption('Soft voice')
+  await button(page, 'Auto sync').click()
+  await expect(page.getByText('Speakers synced')).toBeVisible({ timeout: 7500 })
+  const current = () => page.evaluate(() => JSON.parse(localStorage.getItem('encore-mic-v1')!))
+  const saved = await current()
+  expect(saved.delay).toBeGreaterThanOrEqual(170)
+  expect(saved.delay).toBeLessThan(260)
+  expect(saved.sensitivity).toBe('Soft voice')
+  await page.evaluate(() => (window as unknown as { mute: () => void }).mute())
+  await button(page, 'Auto sync').click()
+  await expect(page.getByRole('alert')).toContainText('timing is unchanged', { timeout: 7500 })
+  expect(await current()).toEqual(saved)
+  await button(page, 'Headphones').click()
+  await button(page, 'Sync to beat').click()
+  await button(page, 'Cancel check').click()
+  await expect(page.getByRole('alert')).toHaveText('Sound check cancelled.')
+  expect(await current()).toEqual(saved)
+  expect(await page.locator('dialog').evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0)
+})
+test('headphone sync fits six vocal entrances against the audio clock', async ({ page }) => {
+  await page.evaluate(() => {
+    // Model a headphone user who sings short pulses in time with the last
+    // six beats. None of the test signal itself reaches the microphone.
+    let ac: AudioContext,
+      input: MediaStreamAudioDestinationNode,
+      count = 0
+    const make = AudioContext.prototype.createGain
+    AudioContext.prototype.createGain = function () {
+      ac = this
+      return make.call(this)
+    }
+    navigator.mediaDevices.getUserMedia = async () => {
+      input = ac.createMediaStreamDestination()
+      return input.stream
+    }
+    const original = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (when = 0, ...params: number[]) {
+      Reflect.apply(original, this, [when, ...params])
+      if (++count <= 2) return
+      const voice = ac.createOscillator()
+      const volume = ac.createGain()
+      volume.gain.value = 0.08
+      voice.frequency.value = 254
+      voice.connect(volume).connect(input)
+      voice.start(when + 0.135)
+      voice.stop(when + 0.245)
+    }
+  })
+  await page.locator('input[type=file]').setInputFiles(sample())
+  await button(page, 'Save song').click()
+  await page.getByRole('button', { name: /^Game/ }).click()
+  await button(page, 'Headphones').click()
+  await button(page, 'Sync to beat').click()
+  await expect(page.getByText('Headphones synced')).toBeVisible({ timeout: 11500 })
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('encore-mic-v1')!))
+  expect(saved.delay).toBeGreaterThanOrEqual(125)
+  expect(saved.delay).toBeLessThan(215)
+  await page.getByText('Fine-tune timing').click()
+  await button(page, 'Voice earlier').click()
+  const adjusted = await page.evaluate(() => JSON.parse(localStorage.getItem('encore-mic-v1')!))
+  expect(adjusted.delay).toBe(saved.delay + 20)
+})

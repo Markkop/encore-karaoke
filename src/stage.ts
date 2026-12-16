@@ -1,7 +1,25 @@
 import { type Engine } from './audio/engine'
+import type { Cue } from './song'
 import { midi, cents, levels } from './audio/score'
+// Keep every pitch change, but label a lyric occurrence only once.
+// Group by chart indices so repeated words and identical lines stay distinct.
+export function wordSpans(cues: Cue[]) {
+  const groups = new Map<string, Cue>()
+  for (const cue of cues) {
+    const key = cue.line + '/' + cue.word
+    const span = groups.get(key)
+    if (!span) groups.set(key, { ...cue })
+    else {
+      span.end = cue.end
+      // Label below the lowest note of a run so later notes cannot obscure it.
+      span.pitch = Math.min(span.pitch, cue.pitch)
+    }
+  }
+  return [...groups.values()]
+}
 export function stage(canvas: HTMLCanvasElement, e: Engine) {
   const ctx = canvas.getContext('2d')!
+  const labels = wordSpans(e.cues)
   const pitches = e.cues.filter((n) => n.pitch).map((n) => n.pitch)
   const low = pitches.length ? Math.min(...pitches) - 3 : 49,
     high = pitches.length ? Math.max(...pitches) + 3 : 71
@@ -59,10 +77,15 @@ export function stage(canvas: HTMLCanvasElement, e: Engine) {
       ctx.beginPath()
       ctx.roundRect(left, cy - 5, width, 10, 5)
       ctx.fill()
-      if (width > 32) {
-        ctx.fillStyle = '#dad5e3'
-        ctx.fillText(e.part.lines[cue.line].words[cue.word].text, left, cy + 22, width)
-      }
+    }
+    ctx.fillStyle = '#dad5e3'
+    for (const span of labels) {
+      if (x(span.end) < 0) continue
+      if (x(span.start) > w) break
+      const width = (span.end - span.start) * px - 4
+      const text = e.part.lines[span.line].words[span.word].text
+      if (width >= Math.min(32, ctx.measureText(text).width * 0.85))
+        ctx.fillText(text, x(span.start), tone(span.pitch) + 22, width)
     }
     line(x0, 0, x0, h, '#fff5d9')
     let last: undefined | [number, number]

@@ -28,7 +28,7 @@ import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource/lobster/latin-400.css'
 import { type Item, clock, targets } from './song'
 import { backup, saveBatch, save, list, remove, read, download, historyFor, type Run } from './library'
-import { type Mode, settings, settingsKey } from './audio/engine'
+import { type Mode, settingsKey } from './audio/engine'
 import { Maker } from './Maker'
 import { Modal, message } from './ui'
 import { Player } from './Player'
@@ -557,8 +557,8 @@ function App() {
                 Microphone
               </h3>
               <p>
-                Current delay is {settings().delay} ms. Calibrate your mic and set difficulty in Practice
-                or Game.
+                Choose Sync voice in Practice or Game to measure your timing, check the room and adjust
+                mic sensitivity. Audio stays on this device.
               </p>
               <button
                 onClick={() => {
