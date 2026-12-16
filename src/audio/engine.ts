@@ -363,14 +363,23 @@ export class Engine {
     }
     const measurement = await new Promise<{ delay?: number; floor?: number; error?: string }>(
       (resolve) => {
-        const timeout = window.setTimeout(
-          () => this.cancelCheck('No input received. Check your microphone and retry.'),
-          (duration(kind) + 2) * 1000,
-        )
+        // Web Audio can progress more slowly than wall time under load.
+        // Only fail an active measurement if the input or worker stalls.
+        const deadline = start + duration(kind) + 2
+        let lastInput = this.input
+        let lastProgress = performance.now()
+        const watchdog = window.setInterval(() => {
+          if (this.input !== lastInput) {
+            lastProgress = performance.now()
+            lastInput = this.input
+          }
+          if (performance.now() - lastProgress > 3000 || this.context.currentTime > deadline)
+            this.cancelCheck('Sound check interrupted. Check your microphone and retry.')
+        }, 250)
         this.measuring = {
           start,
           complete: (m) => {
-            clearTimeout(timeout)
+            clearInterval(watchdog)
             resolve(m)
           },
         }
